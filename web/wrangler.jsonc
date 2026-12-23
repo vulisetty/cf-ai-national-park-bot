@@ -1,0 +1,9 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "national-park-bot",
+  "compatibility_date": "2026-12-08",
+  "pages_build_output_dir": "./public",
+  "services": [
+    { "binding": "BOT", "service": "cf-ai-agent" }
+  ]
+}

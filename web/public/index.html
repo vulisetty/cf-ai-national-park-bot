@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>National Park Bot</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { max-width: 42rem; margin: 2rem auto; padding: 1rem; font: 1rem/1.5 system-ui; }
+    header, form { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+    #log { max-height: 50vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .user { font-weight: bold; }
+    input { flex: 1; min-width: 0; }
+    button, input { font: inherit; padding: .6rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header><h1>National Park Bot</h1><button id="clear">Clear chat</button></header>
+    <p>Try: Which parks near Seattle have waterfalls and short walks?</p>
+    <div id="log" role="log" aria-label="Conversation"></div>
+    <p id="status" role="status"></p>
+    <form>
+      <input id="question" aria-label="Park question" required maxlength="1000"
+             placeholder="Ask about a park..." autocomplete="off">
+      <button id="send">Send</button>
+    </form>
+    <p>Trip ideas only. Check <a href="https://www.nps.gov/">NPS</a> for current conditions.
+      Inactive chats are cleared after about a day.</p>
+  </main>
+  <script>
+    const form = document.querySelector('form');
+    const input = document.querySelector('#question');
+    const send = document.querySelector('#send');
+    const clearChat = document.querySelector('#clear');
+    const log = document.querySelector('#log');
+    const statusLine = document.querySelector('#status');
+
+    function display(role, text) {
+      const line = document.createElement('p');
+      line.className = role;
+      line.textContent = (role === 'user' ? 'You: ' : 'Park Bot: ') + text;
+      log.append(line);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    async function chat(method, question) {
+      if (send.disabled) return;
+      send.disabled = clearChat.disabled = input.disabled = true;
+      statusLine.textContent = method === 'POST' ? 'Thinking...' : 'Updating chat...';
+      try {
+        const res = await fetch('/api/chat', {
+          method, cache: 'no-store', body: question
+        });
+        if (!res.headers.get('content-type')?.includes('application/json')) {
+          throw new Error(`Unexpected reply (${res.status}). Check the Pages binding.`);
+        }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        if (method === 'POST') {
+          display('user', question);
+          display('assistant', data.response);
+          input.value = '';
+        } else {
+          log.replaceChildren();
+          for (const message of data.messages) display(message.role, message.content);
+          if (method === 'DELETE') input.value = '';
+        }
+        statusLine.textContent = '';
+      } catch (error) {
+        statusLine.textContent = error.message;
+      } finally {
+        send.disabled = clearChat.disabled = input.disabled = false;
+        input.focus();
+      }
+    }
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (text) chat('POST', text);
+    });
+    clearChat.addEventListener('click', () => {
+      if (confirm('Delete this conversation?')) chat('DELETE');
+    });
+    chat('GET');
+  </script>
+</body>
+</html>

@@ -11,8 +11,22 @@
  * Learn more at https://developers.cloudflare.com/workers/
  */
 
+export { Conversation } from './Conversation';
+
 export default {
-	async fetch(request, env, ctx): Promise<Response> {
-		return new Response("Hello World!");
-	},
+	async fetch(request: Request, env: Env) {
+		const chatId = request.headers.get('X-Chat');
+		if(!chatId) {
+			return Response.json({ error: "Missing X-Chat header" }, { status: 403 });
+		}
+		if(request.method === 'POST'){
+			const key = request.headers.get('X-Visitor-IP') ?? chatId;
+			const quota = await env.CHAT_LIMIT.limit({key});
+			if(!quota.success){
+				return Response.json({ error: "wait a minute before asking again" }, { status: 429 });
+			}
+		}
+
+		return env.CONVERSATIONS.getByName(chatId).fetch(request);
+	}
 } satisfies ExportedHandler<Env>;

@@ -10,7 +10,39 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "CONVERSATIONS",
+				"class_name": "Conversation"
+			}
+		]
+	},
+	"migrations": [
+		{
+			"tag": "v1",
+			"new_sqlite_classes": [
+				"Conversation"
+			]
+		}
+	],
+	"workers_dev": false,
+	"preview_urls": false,
+	"ratelimits": [
+		{
+			"name": "CHAT_LIMIT",
+			"namespace_id": "1001",
+			"simple": {
+				"limit": 20,
+				"period": 60
+			}
+		}
+	],
+	"ai": {
+		"binding": "AI",
+		"remote": true
+	},
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

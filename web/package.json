@@ -1,0 +1,7 @@
+{
+  "name": "national-park-bot",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler pages dev public"
+  }
+}

@@ -1,29 +1,47 @@
-import {
-	env,
-	createExecutionContext,
-	waitOnExecutionContext,
-	SELF,
-} from "cloudflare:test";
+import { createExecutionContext, SELF } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
-import worker from "../src/index";
+import { onRequest } from "../web/functions/api/chat";
 
-// For now, you'll need to do something like this to get a correctly-typed
-// `Request` to pass to `worker.fetch()`.
 const IncomingRequest = Request<unknown, IncomingRequestCfProperties>;
+const origin = "https://park.example";
 
-describe("Hello World worker", () => {
-	it("responds with Hello World! (unit style)", async () => {
-		const request = new IncomingRequest("http://example.com");
-		// Create an empty context to pass to `worker.fetch()`.
-		const ctx = createExecutionContext();
-		const response = await worker.fetch(request, env, ctx);
-		// Wait for all `Promise`s passed to `ctx.waitUntil()` to settle before running test assertions
-		await waitOnExecutionContext(ctx);
-		expect(await response.text()).toMatchInlineSnapshot(`"Hello World!"`);
+function chat(method: string, cookie = "") {
+	const request = new IncomingRequest(`${origin}/api/chat`, {
+		method,
+		headers: { Origin: origin, Cookie: cookie },
+		body: method === "POST" ? " " : null,
+	});
+	const ctx = createExecutionContext();
+	return onRequest({
+		request,
+		functionPath: "/api/chat",
+		env: { BOT: SELF, ASSETS: { fetch } },
+		params: {},
+		data: {},
+		waitUntil: ctx.waitUntil.bind(ctx),
+		passThroughOnException: ctx.passThroughOnException.bind(ctx),
+		next: async () => { throw new Error("Chat should not fall through to static assets"); },
+	});
+}
+
+describe("Pages chat and Worker", () => {
+	it("requires a chat ID on the Worker, supplied by Pages", async () => {
+		const direct = await SELF.fetch("https://bot.internal/history");
+		expect(direct.status).toBe(403);
+		const first = await chat("GET");
+		expect(await first.json()).toEqual({ messages: [] });
+		const cookie = first.headers.get("Set-Cookie")?.split(";")[0];
+		expect(cookie).toMatch(/^parkChat=.+/);
+		const reload = await chat("GET", cookie);
+		expect(reload.headers.get("Set-Cookie")?.split(";")[0]).toBe(cookie);
+		const clear = await chat("DELETE", cookie);
+		expect(await clear.json()).toEqual({ messages: [] });
+		expect(clear.headers.get("Set-Cookie")).toContain("Max-Age=0");
 	});
 
-	it("responds with Hello World! (integration style)", async () => {
-		const response = await SELF.fetch("https://example.com");
-		expect(await response.text()).toMatchInlineSnapshot(`"Hello World!"`);
+	it("routes POST to /ask and returns the Worker's input error without calling AI", async () => {
+		const response = await chat("POST");
+		expect(response.status).toBe(400);
+		expect(await response.json()).toHaveProperty("error");
 	});
 });
